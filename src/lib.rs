@@ -1,5 +1,4 @@
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
-pub type NoticeCb = dyn FnMut(&str, &str);
 
 #[derive(Debug, Clone)]
 pub struct PlayerInfo {
@@ -36,11 +35,11 @@ pub trait GameAPI {
         Self: std::marker::Sized;
 
     /// Starts the game.
-    fn start(&mut self, notice_cb: &mut NoticeCb) -> Result<()>;
+    fn start<F: FnMut(&str, &str)>(&mut self, notice_cb: F) -> Result<()>;
 
     /// Applies the player action.
     /// This continues running any AI moves, firing off notices along the way.
-    fn process_action(&mut self, action: &str, notice_cb: &mut NoticeCb) -> Result<()>;
+    fn process_action<F: FnMut(&str, &str)>(&mut self, action: &str, notice_cb: F) -> Result<()>;
 
     /// Checks if the game is over.
     fn is_game_over(&self) -> bool;

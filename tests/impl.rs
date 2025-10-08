@@ -1,5 +1,3 @@
-use std::{cell::RefCell, rc::Rc};
-
 struct TestAPI {
     players: Vec<blau_api::PlayerInfo>,
     param: String,
@@ -35,7 +33,7 @@ impl blau_api::GameAPI for TestAPI {
         })
     }
 
-    fn start(&mut self, notice_cb: &mut blau_api::NoticeCb) -> blau_api::Result<()> {
+    fn start<F: FnMut(&str, &str)>(&mut self, mut notice_cb: F) -> blau_api::Result<()> {
         for player in &self.players {
             if player.level.is_none() {
                 notice_cb(&player.id, "Game started!");
@@ -44,10 +42,10 @@ impl blau_api::GameAPI for TestAPI {
         Ok(())
     }
 
-    fn process_action(
+    fn process_action<F: FnMut(&str, &str)>(
         &mut self,
         action: &str,
-        notice_cb: &mut blau_api::NoticeCb,
+        mut notice_cb: F,
     ) -> blau_api::Result<()> {
         self.counter += 1;
         for player in &self.players {
@@ -83,27 +81,23 @@ fn exercise() {
     ];
     let mut game: TestAPI = GameAPI::init(&players, Some("test_param")).unwrap();
 
-    let notices: Rc<RefCell<Vec<(String, String)>>> = Rc::new(RefCell::new(Vec::new()));
-    {
-        let tmp = notices.clone();
-        let mut notice_cb = move |player_id: &str, msg: &str| {
-            tmp.borrow_mut()
-                .push((player_id.to_string(), msg.to_string()));
-        };
-        game.start(&mut notice_cb).unwrap();
+    let mut notices: Vec<(String, String)> = Vec::new();
+    let mut notice_cb = |player_id: &str, msg: &str| {
+        notices.push((player_id.to_string(), msg.to_string()));
+    };
+    game.start(&mut notice_cb).unwrap();
 
-        for i in 0..5 {
-            game.process_action(&format!("action_{}", i), &mut notice_cb)
-                .unwrap();
-        }
-        assert!(!game.is_game_over());
-
-        for i in 5..10 {
-            game.process_action(&format!("action_{}", i), &mut notice_cb)
-                .unwrap();
-        }
-        assert!(game.is_game_over());
+    for i in 0..5 {
+        game.process_action(&format!("action_{}", i), &mut notice_cb)
+            .unwrap();
     }
+    assert!(!game.is_game_over());
+
+    for i in 5..10 {
+        game.process_action(&format!("action_{}", i), &mut notice_cb)
+            .unwrap();
+    }
+    assert!(game.is_game_over());
 
     let final_state = game.final_state().unwrap();
     let restored_game = TestAPI::restore(&players, &final_state).unwrap();
@@ -113,7 +107,6 @@ fn exercise() {
     assert_eq!(view, "view:alice:10");
 
     let out = notices
-        .borrow()
         .iter()
         .map(|(p, m)| format!("{p}: {m}"))
         .collect::<Vec<_>>();
