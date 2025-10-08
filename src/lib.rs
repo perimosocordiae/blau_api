@@ -12,11 +12,11 @@ pub struct PlayerInfo {
 
 pub trait GameAPI {
     /// Initializes a new game.
-    fn init(&mut self, players: &[PlayerInfo], params: Option<&str>) -> Result<()>;
+    fn init(players: &[PlayerInfo], params: Option<&str>) -> Result<Self>;
 
     /// Restores a finished game.
     /// Not expected to be playable at this point.
-    fn restore(&mut self, player_ids: &[PlayerInfo], final_state: &str) -> Result<()>;
+    fn restore(player_ids: &[PlayerInfo], final_state: &str) -> Result<Self>;
 
     /// Starts the game.
     fn start(&mut self, notice_cb: &NoticeCb) -> Result<()>;
