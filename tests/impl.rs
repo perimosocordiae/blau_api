@@ -33,10 +33,11 @@ impl blau_api::GameAPI for TestAPI {
         })
     }
 
-    fn start<F: FnMut(&str, &str)>(&mut self, mut notice_cb: F) -> blau_api::Result<()> {
+    fn start<F: FnMut(&str, &str)>(&mut self, game_id: i64, mut notice_cb: F) -> blau_api::Result<()> {
+        let msg = format!("Game {game_id} started!");
         for player in &self.players {
             if player.level.is_none() {
-                notice_cb(&player.id, "Game started!");
+                notice_cb(&player.id, &msg);
             }
         }
         Ok(())
@@ -68,6 +69,16 @@ impl blau_api::GameAPI for TestAPI {
     fn player_view(&self, player_id: &str) -> blau_api::Result<String> {
         Ok(format!("view:{}:{}", player_id, self.counter))
     }
+
+    fn current_player_id(&self) -> &str {
+        let idx: usize = (self.counter as usize) % self.players.len();
+        &self.players[idx].id
+    }
+
+    fn player_scores(&self) -> Vec<i32> {
+        let n = self.players.len() as i32;
+        (0..n).collect()
+    }
 }
 
 #[test]
@@ -85,13 +96,15 @@ fn exercise() {
     let mut notice_cb = |player_id: &str, msg: &str| {
         notices.push((player_id.to_string(), msg.to_string()));
     };
-    game.start(&mut notice_cb).unwrap();
+    game.start(1234, &mut notice_cb).unwrap();
+    assert_eq!(game.current_player_id(), "alice");
 
     for i in 0..5 {
         game.process_action(&format!("action_{}", i), &mut notice_cb)
             .unwrap();
     }
     assert!(!game.is_game_over());
+    assert_eq!(game.current_player_id(), "chaz");
 
     for i in 5..10 {
         game.process_action(&format!("action_{}", i), &mut notice_cb)
@@ -106,6 +119,8 @@ fn exercise() {
     let view = restored_game.player_view("alice").unwrap();
     assert_eq!(view, "view:alice:10");
 
+    assert_eq!(game.player_scores(), vec![0,1,2]);
+
     let out = notices
         .iter()
         .map(|(p, m)| format!("{p}: {m}"))
@@ -113,8 +128,8 @@ fn exercise() {
     assert_eq!(
         out,
         vec![
-            "alice: Game started!",
-            "chaz: Game started!",
+            "alice: Game 1234 started!",
+            "chaz: Game 1234 started!",
             "alice: alice action=action_0",
             "chaz: chaz action=action_0",
             "alice: alice action=action_1",

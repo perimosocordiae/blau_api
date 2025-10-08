@@ -35,7 +35,7 @@ pub trait GameAPI {
         Self: std::marker::Sized;
 
     /// Starts the game.
-    fn start<F: FnMut(&str, &str)>(&mut self, notice_cb: F) -> Result<()>;
+    fn start<F: FnMut(&str, &str)>(&mut self, game_id: i64, notice_cb: F) -> Result<()>;
 
     /// Applies the player action.
     /// This continues running any AI moves, firing off notices along the way.
@@ -49,4 +49,10 @@ pub trait GameAPI {
 
     /// Produces a serialized player view object.
     fn player_view(&self, player_id: &str) -> Result<String>;
+
+    /// Returns the ID of the current player.
+    fn current_player_id(&self) -> &str;
+
+    /// Final scores for each player.
+    fn player_scores(&self) -> Vec<i32>;
 }
