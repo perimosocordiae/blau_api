@@ -33,7 +33,11 @@ impl blau_api::GameAPI for TestAPI {
         })
     }
 
-    fn start<F: FnMut(&str, &str)>(&mut self, game_id: i64, mut notice_cb: F) -> blau_api::Result<()> {
+    fn start<F: FnMut(&str, &str)>(
+        &mut self,
+        game_id: i64,
+        mut notice_cb: F,
+    ) -> blau_api::Result<()> {
         let msg = format!("Game {game_id} started!");
         for player in &self.players {
             if player.level.is_none() {
@@ -91,6 +95,7 @@ fn exercise() {
         blau_api::PlayerInfo::human("chaz".into()),
     ];
     let mut game: TestAPI = GameAPI::init(&players, Some("test_param")).unwrap();
+    assert!(game.should_persist());
 
     let mut notices: Vec<(String, String)> = Vec::new();
     let mut notice_cb = |player_id: &str, msg: &str| {
@@ -119,7 +124,7 @@ fn exercise() {
     let view = restored_game.player_view("alice").unwrap();
     assert_eq!(view, "view:alice:10");
 
-    assert_eq!(game.player_scores(), vec![0,1,2]);
+    assert_eq!(game.player_scores(), vec![0, 1, 2]);
 
     let out = notices
         .iter()

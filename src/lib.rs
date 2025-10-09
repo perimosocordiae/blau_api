@@ -55,4 +55,9 @@ pub trait GameAPI {
 
     /// Final scores for each player.
     fn player_scores(&self) -> Vec<i32>;
+
+    /// True if the game is "valid" for recording in the database.
+    fn should_persist(&self) -> bool {
+        true
+    }
 }
