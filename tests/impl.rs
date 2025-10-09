@@ -3,7 +3,29 @@ struct TestAPI {
     param: String,
     counter: u32,
 }
+impl blau_api::DynSafeGameAPI for TestAPI {
+    fn is_game_over(&self) -> bool {
+        self.counter >= 10
+    }
 
+    fn final_state(&self) -> blau_api::Result<String> {
+        Ok(format!("final:{}:{}", self.param, self.counter))
+    }
+
+    fn player_view(&self, player_id: &str) -> blau_api::Result<String> {
+        Ok(format!("view:{}:{}", player_id, self.counter))
+    }
+
+    fn current_player_id(&self) -> &str {
+        let idx: usize = (self.counter as usize) % self.players.len();
+        &self.players[idx].id
+    }
+
+    fn player_scores(&self) -> Vec<i32> {
+        let n = self.players.len() as i32;
+        (0..n).collect()
+    }
+}
 impl blau_api::GameAPI for TestAPI {
     fn init(players: &[blau_api::PlayerInfo], params: Option<&str>) -> blau_api::Result<Self>
     where
@@ -61,33 +83,11 @@ impl blau_api::GameAPI for TestAPI {
         }
         Ok(())
     }
-
-    fn is_game_over(&self) -> bool {
-        self.counter >= 10
-    }
-
-    fn final_state(&self) -> blau_api::Result<String> {
-        Ok(format!("final:{}:{}", self.param, self.counter))
-    }
-
-    fn player_view(&self, player_id: &str) -> blau_api::Result<String> {
-        Ok(format!("view:{}:{}", player_id, self.counter))
-    }
-
-    fn current_player_id(&self) -> &str {
-        let idx: usize = (self.counter as usize) % self.players.len();
-        &self.players[idx].id
-    }
-
-    fn player_scores(&self) -> Vec<i32> {
-        let n = self.players.len() as i32;
-        (0..n).collect()
-    }
 }
 
 #[test]
 fn exercise() {
-    use blau_api::GameAPI;
+    use blau_api::{DynSafeGameAPI, GameAPI};
 
     let players = vec![
         blau_api::PlayerInfo::human("alice".into()),
@@ -157,4 +157,20 @@ fn exercise() {
             "chaz: chaz action=action_9"
         ]
     );
+}
+
+#[test]
+fn dyn_safe() {
+    use blau_api::{DynSafeGameAPI, GameAPI};
+
+    let players = vec![
+        blau_api::PlayerInfo::human("alice".into()),
+        blau_api::PlayerInfo::ai("bot1".into(), 1),
+    ];
+    let game: Box<dyn DynSafeGameAPI> =
+        Box::new(TestAPI::init(&players, Some("test_param")).unwrap());
+
+    assert!(!game.is_game_over());
+    assert_eq!(game.current_player_id(), "alice");
+    assert_eq!(game.player_scores(), vec![0, 1, 2]);
 }

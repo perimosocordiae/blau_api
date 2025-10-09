@@ -22,25 +22,7 @@ impl PlayerInfo {
     }
 }
 
-pub trait GameAPI {
-    /// Initializes a new game.
-    fn init(players: &[PlayerInfo], params: Option<&str>) -> Result<Self>
-    where
-        Self: std::marker::Sized;
-
-    /// Restores a finished game.
-    /// Not expected to be playable at this point.
-    fn restore(player_ids: &[PlayerInfo], final_state: &str) -> Result<Self>
-    where
-        Self: std::marker::Sized;
-
-    /// Starts the game.
-    fn start<F: FnMut(&str, &str)>(&mut self, game_id: i64, notice_cb: F) -> Result<()>;
-
-    /// Applies the player action.
-    /// This continues running any AI moves, firing off notices along the way.
-    fn process_action<F: FnMut(&str, &str)>(&mut self, action: &str, notice_cb: F) -> Result<()>;
-
+pub trait DynSafeGameAPI {
     /// Checks if the game is over.
     fn is_game_over(&self) -> bool;
 
@@ -60,4 +42,24 @@ pub trait GameAPI {
     fn should_persist(&self) -> bool {
         true
     }
+}
+
+pub trait GameAPI: DynSafeGameAPI {
+    /// Initializes a new game.
+    fn init(players: &[PlayerInfo], params: Option<&str>) -> Result<Self>
+    where
+        Self: std::marker::Sized;
+
+    /// Restores a finished game.
+    /// Not expected to be playable at this point.
+    fn restore(player_ids: &[PlayerInfo], final_state: &str) -> Result<Self>
+    where
+        Self: std::marker::Sized;
+
+    /// Starts the game.
+    fn start<F: FnMut(&str, &str)>(&mut self, game_id: i64, notice_cb: F) -> Result<()>;
+
+    /// Applies the player action.
+    /// This continues running any AI moves, firing off notices along the way.
+    fn process_action<F: FnMut(&str, &str)>(&mut self, action: &str, notice_cb: F) -> Result<()>;
 }
