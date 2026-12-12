@@ -91,7 +91,7 @@ fn exercise() {
 
     let players = vec![
         blau_api::PlayerInfo::human("alice".into()),
-        blau_api::PlayerInfo::ai("bot1".into(), 1),
+        blau_api::PlayerInfo::ai("bot1".into(), 1, 5),
         blau_api::PlayerInfo::human("chaz".into()),
     ];
     let mut game: TestAPI = GameAPI::init(&players, Some("test_param")).unwrap();
@@ -165,12 +165,12 @@ fn dyn_safe() {
 
     let players = vec![
         blau_api::PlayerInfo::human("alice".into()),
-        blau_api::PlayerInfo::ai("bot1".into(), 1),
+        blau_api::PlayerInfo::ai("bot1".into(), 1, 5),
     ];
     let game: Box<dyn DynSafeGameAPI> =
         Box::new(TestAPI::init(&players, Some("test_param")).unwrap());
 
     assert!(!game.is_game_over());
     assert_eq!(game.current_player_id(), "alice");
-    assert_eq!(game.player_scores(), vec![0, 1, 2]);
+    assert_eq!(game.player_scores(), vec![0, 1]);
 }
