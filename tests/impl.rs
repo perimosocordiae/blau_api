@@ -1,9 +1,72 @@
+use std::ops::RangeInclusive;
+
+use blau_api::{GameAPI, PlayerInfo};
+
 struct TestAPI {
-    players: Vec<blau_api::PlayerInfo>,
+    players: Vec<PlayerInfo>,
     param: String,
     counter: u32,
 }
-impl blau_api::DynSafeGameAPI for TestAPI {
+
+impl GameAPI for TestAPI {
+    fn player_count_range() -> RangeInclusive<usize> {
+        2..=4
+    }
+
+    fn init(players: &[PlayerInfo], params: Option<&str>) -> blau_api::Result<Self> {
+        if !Self::player_count_range().contains(&players.len()) {
+            return Err("Invalid player count".into());
+        }
+        Ok(Self {
+            players: players.to_vec(),
+            param: params.unwrap_or("default").to_string(),
+            counter: 0,
+        })
+    }
+
+    fn restore(player_ids: &[String], final_state: &str) -> blau_api::Result<Self> {
+        let parts: Vec<&str> = final_state.split(':').collect();
+        if parts.len() != 3 || parts[0] != "final" {
+            return Err("Invalid final state".into());
+        }
+        let param = parts[1].to_string();
+        let counter: u32 = parts[2].parse().map_err(|_| "Invalid counter")?;
+        Ok(Self {
+            players: player_ids.iter().cloned().map(PlayerInfo::human).collect(),
+            param,
+            counter,
+        })
+    }
+
+    fn start(
+        &mut self,
+        game_id: i64,
+        notice_cb: &mut dyn FnMut(&str, &str),
+    ) -> blau_api::Result<()> {
+        let msg = format!("Game {game_id} started!");
+        for player in &self.players {
+            if player.level.is_none() {
+                notice_cb(&player.id, &msg);
+            }
+        }
+        Ok(())
+    }
+
+    fn process_action(
+        &mut self,
+        action: &str,
+        notice_cb: &mut dyn FnMut(&str, &str),
+    ) -> blau_api::Result<()> {
+        self.counter += 1;
+        for player in &self.players {
+            if player.level.is_none() {
+                let notice = format!("{} action={}", player.id, action);
+                notice_cb(&player.id, &notice);
+            }
+        }
+        Ok(())
+    }
+
     fn is_game_over(&self) -> bool {
         self.counter >= 10
     }
@@ -26,73 +89,13 @@ impl blau_api::DynSafeGameAPI for TestAPI {
         (0..n).collect()
     }
 }
-impl blau_api::GameAPI for TestAPI {
-    fn init(players: &[blau_api::PlayerInfo], params: Option<&str>) -> blau_api::Result<Self>
-    where
-        Self: std::marker::Sized,
-    {
-        Ok(Self {
-            players: players.to_vec(),
-            param: params.unwrap_or("default").to_string(),
-            counter: 0,
-        })
-    }
-
-    fn restore(player_ids: &[blau_api::PlayerInfo], final_state: &str) -> blau_api::Result<Self>
-    where
-        Self: std::marker::Sized,
-    {
-        let parts: Vec<&str> = final_state.split(':').collect();
-        if parts.len() != 3 || parts[0] != "final" {
-            return Err("Invalid final state".into());
-        }
-        let param = parts[1].to_string();
-        let counter: u32 = parts[2].parse().map_err(|_| "Invalid counter")?;
-        Ok(Self {
-            players: player_ids.to_vec(),
-            param,
-            counter,
-        })
-    }
-
-    fn start<F: FnMut(&str, &str)>(
-        &mut self,
-        game_id: i64,
-        mut notice_cb: F,
-    ) -> blau_api::Result<()> {
-        let msg = format!("Game {game_id} started!");
-        for player in &self.players {
-            if player.level.is_none() {
-                notice_cb(&player.id, &msg);
-            }
-        }
-        Ok(())
-    }
-
-    fn process_action<F: FnMut(&str, &str)>(
-        &mut self,
-        action: &str,
-        mut notice_cb: F,
-    ) -> blau_api::Result<()> {
-        self.counter += 1;
-        for player in &self.players {
-            if player.level.is_none() {
-                let notice = format!("{} action={}", player.id, action);
-                notice_cb(&player.id, &notice);
-            }
-        }
-        Ok(())
-    }
-}
 
 #[test]
 fn exercise() {
-    use blau_api::{DynSafeGameAPI, GameAPI};
-
     let players = vec![
-        blau_api::PlayerInfo::human("alice".into()),
-        blau_api::PlayerInfo::ai("bot1".into(), 1, 5),
-        blau_api::PlayerInfo::human("chaz".into()),
+        PlayerInfo::human("alice"),
+        PlayerInfo::ai("bot1", 1, 5),
+        PlayerInfo::human("chaz"),
     ];
     let mut game: TestAPI = GameAPI::init(&players, Some("test_param")).unwrap();
     assert!(game.should_persist());
@@ -118,13 +121,15 @@ fn exercise() {
     assert!(game.is_game_over());
 
     let final_state = game.final_state().unwrap();
-    let restored_game = TestAPI::restore(&players, &final_state).unwrap();
+    let player_ids: Vec<String> = players.iter().map(|p| p.id.clone()).collect();
+    let restored_game = TestAPI::restore(&player_ids, &final_state).unwrap();
     assert_eq!(restored_game.counter, 10);
 
     let view = restored_game.player_view("alice").unwrap();
     assert_eq!(view, "view:alice:10");
 
     assert_eq!(game.player_scores(), vec![0, 1, 2]);
+    assert_eq!(game.player_ranks(), vec![3, 2, 1]);
 
     let out = notices
         .iter()
@@ -161,16 +166,26 @@ fn exercise() {
 
 #[test]
 fn dyn_safe() {
-    use blau_api::{DynSafeGameAPI, GameAPI};
+    fn assert_send<T: Send>() {}
+    assert_send::<Box<dyn GameAPI>>();
+    assert_send::<blau_api::Result<()>>();
 
-    let players = vec![
-        blau_api::PlayerInfo::human("alice".into()),
-        blau_api::PlayerInfo::ai("bot1".into(), 1, 5),
-    ];
-    let game: Box<dyn DynSafeGameAPI> =
-        Box::new(TestAPI::init(&players, Some("test_param")).unwrap());
+    let players = vec![PlayerInfo::human("alice"), PlayerInfo::ai("bot1", 1, 5)];
+    let mut game: Box<dyn GameAPI> = Box::new(TestAPI::init(&players, Some("test_param")).unwrap());
+
+    let mut notices = Vec::new();
+    let mut cb = |player_id: &str, msg: &str| {
+        notices.push(format!("{player_id}: {msg}"));
+    };
+    game.start(42, &mut cb).unwrap();
+    game.process_action("move", &mut cb).unwrap();
 
     assert!(!game.is_game_over());
-    assert_eq!(game.current_player_id(), "alice");
+    assert_eq!(game.current_player_id(), "bot1");
     assert_eq!(game.player_scores(), vec![0, 1]);
+    assert_eq!(game.player_ranks(), vec![2, 1]);
+    assert_eq!(
+        notices,
+        vec!["alice: Game 42 started!", "alice: alice action=move"]
+    );
 }
